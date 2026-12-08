@@ -1,16 +1,14 @@
 import {useCallback, useEffect, useRef, useState, type FormEvent} from "react";
 
 import {explainHnSearch} from "../ai/searchExplanation";
-import {seedMockHistory} from "../history/mockHistorySeed";
 import {fiscalYearOf} from "../labs/hba1cStats";
-import {seedMockHba1c, summarizeHba1c, type Hba1cSummary} from "../labs/hba1cSummary";
+import {summarizeHba1c, type Hba1cSummary} from "../labs/hba1cSummary";
 import {useAuth} from "../auth/AuthProvider";
 import {GENERIC_ERROR} from "../auth/errors";
 import {Callout} from "../components/AuthCard";
 import {
   listPatients,
   searchPatientByHn,
-  seedMockPatients,
   type HnSearchResult,
   type Patient,
 } from "../patients/patients";
@@ -74,80 +72,12 @@ export function PatientListPage({displayName, role}: {displayName: string; role:
           {!loadError && patients === null && <p className="type-body">กำลังโหลด…</p>}
           {patients?.length === 0 && (
             <Callout tone="info" title="ยังไม่มีผู้ป่วยในระบบ">
-              {isAdmin ? "เพิ่มผู้ป่วยจำลองด้านล่างเพื่อใช้ทดสอบ" : "กรุณาติดต่อผู้ดูแลระบบ"}
+              กรุณาติดต่อผู้ดูแลระบบ
             </Callout>
-          )}
-          {isAdmin && patients !== null && (
-            <div className="stack" style={{gap: 8}}>
-              <SeedMockPatients onDone={fetchPatients} />
-              <SeedMockHistoryButton />
-            </div>
           )}
           {patients && patients.length > 0 && <PatientGrid patients={patients} />}
         </section>
       </main>
-    </div>
-  );
-}
-
-// ผู้ป่วยจำลอง 5 ราย (NFR-01) — Admin เท่านั้น เพิ่มเฉพาะ HN ที่ยังไม่มี
-function SeedMockPatients({onDone}: {onDone: () => void}) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{tone: "tip" | "warn"; title: string} | null>(null);
-
-  async function seed() {
-    setBusy(true);
-    try {
-      const added = await seedMockPatients();
-      const labs = await seedMockHba1c(await listPatients());
-      const parts = [added && `ผู้ป่วยจำลอง ${added} ราย`, labs && `ผล HbA1c จำลอง ${labs} รายการ`].filter(Boolean);
-      setMessage({tone: "tip", title: parts.length ? `เพิ่ม${parts.join(" และ ")}แล้ว` : "มีผู้ป่วยและผล HbA1c จำลองครบแล้ว"});
-      onDone();
-    } catch {
-      setMessage({tone: "warn", title: GENERIC_ERROR});
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="stack" style={{gap: 8}}>
-      <div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void seed()} disabled={busy}>
-          เพิ่มผู้ป่วยจำลองสำหรับทดสอบ (HN 9900001–9900005)
-        </button>
-      </div>
-      {message && <Callout tone={message.tone} title={message.title} />}
-    </div>
-  );
-}
-
-// ข้อมูลจำลองประวัติวินิจฉัย/ผล lab (NFR-01) สำหรับผู้ป่วยจำลองที่ seed ไว้แล้ว — Admin เท่านั้น
-function SeedMockHistoryButton() {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{tone: "tip" | "warn"; title: string} | null>(null);
-
-  async function seed() {
-    setBusy(true);
-    try {
-      const {diagnoses, labResults} = await seedMockHistory();
-      const parts = [diagnoses && `ประวัติวินิจฉัย ${diagnoses} รายการ`, labResults && `ผลตรวจ lab ${labResults} รายการ`].filter(Boolean);
-      setMessage({tone: "tip", title: parts.length ? `เพิ่ม${parts.join(" และ ")}แล้ว` : "มีข้อมูลจำลองครบแล้ว"});
-    } catch {
-      setMessage({tone: "warn", title: GENERIC_ERROR});
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="stack" style={{gap: 8}}>
-      <div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void seed()} disabled={busy}>
-          เพิ่มประวัติวินิจฉัย/ผล lab จำลอง (Phase 3)
-        </button>
-      </div>
-      {message && <Callout tone={message.tone} title={message.title} />}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import {onAuthStateChanged, reload, signOut, type User} from "firebase/auth";
-import {doc, getDoc} from "firebase/firestore";
 import {createContext, useCallback, useContext, useEffect, useState, type ReactNode} from "react";
 
-import {auth, db} from "../firebase";
+import {ApiError, apiFetch} from "../api";
+import {auth} from "../firebase";
 
 // สถานะบัญชีตาม State Diagram ใน detailed-design/user-authentication-email-password.md
 export type AccountState =
@@ -27,10 +27,16 @@ async function resolveState(user: User | null): Promise<AccountState> {
   // FR-09 — ยังไม่ยืนยันอีเมลห้ามใช้ฟีเจอร์อื่น (ฝั่งเซิร์ฟเวอร์ตรวจ email_verified ซ้ำด้วย)
   if (!user.emailVerified) return {status: "unverified", user};
 
-  // role/isActive อยู่ใน users/{uid} เท่านั้น ไม่มีใน token (decision area 18)
-  const snapshot = await getDoc(doc(db, "users", user.uid));
-  const data = snapshot.data();
-  if (!data || data.isActive !== true || !ALLOWED_ROLES.includes(data.role)) {
+  // role/isActive อยู่ในตาราง users (MySQL) เท่านั้น ไม่มีใน token (decision area 18)
+  let data: {displayName?: string; role?: string | null; isActive?: boolean};
+  try {
+    data = await apiFetch<typeof data>("/api/me");
+  } catch (error) {
+    // ยังไม่มีแถวใน users = ยังไม่ผ่านการอนุมัติ; ข้อผิดพลาดอื่นให้ผู้เรียก (apply) ตัดสินแบบ fail-closed
+    if (error instanceof ApiError && error.status === 404) return {status: "pending-approval", user};
+    throw error;
+  }
+  if (data.isActive !== true || !data.role || !ALLOWED_ROLES.includes(data.role)) {
     return {status: "pending-approval", user};
   }
   return {status: "active", user, displayName: String(data.displayName ?? user.email), role: data.role};

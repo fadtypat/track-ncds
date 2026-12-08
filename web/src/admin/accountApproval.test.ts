@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from "vitest";
 
 // ทดสอบเฉพาะกฎของ Operation 11 — ไม่ต่อ Firebase จริง
-vi.mock("../firebase", () => ({db: {}}));
+vi.mock("../firebase", () => ({auth: {}}));
 
 import {checkApproval, isPendingApproval} from "./accountApproval";
 

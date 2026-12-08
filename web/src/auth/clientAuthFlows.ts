@@ -1,6 +1,6 @@
 // ชั่วคราว: สมัคร/ขอรีเซ็ตรหัสผ่านจาก Client ตรง เพราะโปรเจกต์ยังไม่อยู่แพ็กเกจ Blaze จึง deploy
-// Cloud Functions (signUpUser, requestPasswordReset) ไม่ได้ — เมื่อ deploy ได้แล้วให้กลับไปใช้
-// callable ใน functions/ ตาม api-spec Operation 8/9a
+// Cloud Functions (signUpUser, requestPasswordReset) ไม่ได้ — การยืนยันตัวตนยังใช้ Firebase Authentication
+// ส่วนข้อมูลบัญชี (users) อยู่ใน MySQL ผ่าน REST API (server/)
 // ข้อจำกัดเทียบกับ Operation 8/9a: NFR-17 ตรวจเฉพาะฝั่ง Client (Firebase บังคับเองแค่ ≥ 6 ตัว
 // ถ้ายังไม่เปิด Identity Platform password policy) และ NFR-18 ปิดได้แค่ระดับข้อความบนจอ
 // (response ของ Firebase Auth ยังแยกกรณีอีเมลซ้ำได้)
@@ -12,9 +12,9 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
 } from "firebase/auth";
-import {doc, setDoc} from "firebase/firestore";
 
-import {auth, db} from "../firebase";
+import {apiFetch} from "../api";
+import {auth} from "../firebase";
 
 export type SignUpOutcome = "created" | "email-exists";
 
@@ -29,10 +29,10 @@ export async function signUpFromClient(email: string, password: string): Promise
 
   const user = credential.user;
   try {
-    // บัญชีใหม่ไม่มี role และ isActive=false จนกว่า Admin จะอนุมัติ (FR-08)
-    await setDoc(doc(db, "users", user.uid), {displayName: email, isActive: false});
+    // บัญชีใหม่ไม่มี role และ isActive=false จนกว่า Admin จะอนุมัติ (FR-08) — server กำหนดค่าเริ่มต้นเอง
+    await apiFetch<unknown>("/api/register", {method: "POST", body: {}});
   } catch (error) {
-    // rollback ตาม Operation 8 — ไม่ปล่อยบัญชี Auth ที่ไม่มี users/{uid} ค้างไว้
+    // rollback ตาม Operation 8 — ไม่ปล่อยบัญชี Auth ที่ไม่มีแถวใน users ค้างไว้
     await deleteUser(user).catch(() => undefined);
     throw error;
   }

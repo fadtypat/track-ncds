@@ -5,6 +5,8 @@
 
 import {FirebaseError} from "firebase/app";
 
+import {ApiError} from "../api";
+
 export type HistoryErrorCode = "not-found" | "invalid-argument" | "permission-denied" | "internal";
 
 const MESSAGES: Record<HistoryErrorCode, string> = {
@@ -27,9 +29,14 @@ export class HistoryError extends Error {
   }
 }
 
-/** คลุมทั้งข้อผิดพลาดที่ throw เองใน clientHistorySource และ FirebaseError จาก httpsCallable */
+/** คลุมทั้งข้อผิดพลาดที่ throw เอง, ApiError จาก REST API และ FirebaseError จาก httpsCallable */
 export function normalizeHistoryError(error: unknown): HistoryError {
   if (error instanceof HistoryError) return error;
+  if (error instanceof ApiError) {
+    const code = error.code;
+    if (code === "not-found" || code === "invalid-argument" || code === "permission-denied") return new HistoryError(code);
+    return new HistoryError("internal");
+  }
   if (error instanceof FirebaseError) {
     const code = error.code.replace(/^functions\//, "");
     if (code === "not-found" || code === "invalid-argument" || code === "permission-denied") {

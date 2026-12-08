@@ -1,12 +1,9 @@
-// ชั่วคราว: Operation 10 (listUserAccounts) และ 11 (approveUserAccount) จาก Client ตรง เพราะยัง deploy
-// Cloud Functions ไม่ได้ (ยังไม่อยู่แพ็กเกจ Blaze) — เมื่อ deploy ได้แล้วให้ย้ายไปเป็น callable ตาม api-spec
-// ข้อจำกัดเทียบกับ api-spec: สิทธิ์ Admin ตรวจเฉพาะฝั่ง Client (firestore.rules ตอนนี้เปิดให้ผู้ที่เข้าสู่ระบบ
-// เขียน users ได้ทุกคน), ไม่มี audit log ของการอนุมัติ และอ่านอีเมล/สถานะยืนยันอีเมลของผู้อื่นไม่ได้
-// (ข้อมูลอยู่ใน Firebase Authentication ซึ่งอ่านได้ผ่าน Admin SDK เท่านั้น)
+// Operation 10 (listUserAccounts) และ 11 (approveUserAccount) — เรียก REST API (server/ — Express + MySQL)
+// ที่ตรวจสิทธิ์ Admin ฝั่งเซิร์ฟเวอร์และตรวจสถานะล่าสุดใน transaction เดียวกับการเขียน
+// ข้อจำกัดเทียบกับ api-spec: ยังไม่มี audit log ของการอนุมัติ และอ่านอีเมล/สถานะยืนยันอีเมลของผู้อื่นไม่ได้
+// (ข้อมูลอยู่ใน Firebase Authentication) — รายการรออนุมัติจึงแสดงชื่อที่บันทึกตอนสมัคร (= อีเมล)
 
-import {collection, doc, getDocs, query, runTransaction, where} from "firebase/firestore";
-
-import {db} from "../firebase";
+import {ApiError, apiFetch} from "../api";
 
 // Operation 11 กำหนดได้เฉพาะแพทย์/พยาบาล — "admin" ต้องผ่าน Operation 12 เท่านั้น
 export const APPROVABLE_ROLES = ["แพทย์", "พยาบาล"] as const;
@@ -56,20 +53,21 @@ export function checkApproval(
 
 // Operation 10 ตัวกรอง "เฉพาะที่รอการอนุมัติ"
 export async function listPendingAccounts(): Promise<PendingAccount[]> {
-  const snapshot = await getDocs(query(collection(db, "users"), where("isActive", "==", false)));
-  return snapshot.docs
-    .filter((d) => isPendingApproval(d.data()))
-    .map((d) => ({uid: d.id, displayName: String(d.data().displayName ?? d.id)}))
-    .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  const {accounts} = await apiFetch<{accounts: PendingAccount[]}>("/api/admin/pending-users");
+  return accounts;
 }
 
-// Operation 11 — ตรวจสถานะล่าสุดใน transaction เดียวกับการเขียน กันอนุมัติซ้ำจาก Admin สองคนพร้อมกัน
+const FAILURES: readonly string[] = ["not-found", "already-approved", "invalid-role", "self"];
+
+// Operation 11 — server ตรวจสถานะล่าสุดใน transaction เดียวกับการเขียน กันอนุมัติซ้ำจาก Admin สองคนพร้อมกัน
 export async function approveAccount(targetUid: string, role: string, callerUid: string): Promise<void> {
-  const ref = doc(db, "users", targetUid);
-  await runTransaction(db, async (tx) => {
-    const snapshot = await tx.get(ref);
-    const failure = checkApproval(snapshot.data(), role, targetUid, callerUid);
-    if (failure) throw new ApprovalError(failure);
-    tx.update(ref, {role, isActive: true});
-  });
+  // ตรวจกติกาที่ไม่ต้องพึ่งข้อมูลในฐานก่อน เพื่อให้ตอบทันทีโดยไม่เรียก API
+  const early = checkApproval({isActive: false}, role, targetUid, callerUid);
+  if (early === "self" || early === "invalid-role") throw new ApprovalError(early);
+  try {
+    await apiFetch<void>("/api/admin/approve", {method: "POST", body: {uid: targetUid, role}});
+  } catch (error) {
+    if (error instanceof ApiError && FAILURES.includes(error.code)) throw new ApprovalError(error.code as ApprovalFailure);
+    throw error;
+  }
 }

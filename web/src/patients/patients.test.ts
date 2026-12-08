@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from "vitest";
 
 // ทดสอบเฉพาะกฎของ Operation 0 — ไม่ต่อ Firebase จริง
-vi.mock("../firebase", () => ({db: {}}));
+vi.mock("../firebase", () => ({auth: {}}));
 
 import {isValidHn, searchPatientByHn} from "./patients";
 

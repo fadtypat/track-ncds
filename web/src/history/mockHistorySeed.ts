@@ -1,13 +1,10 @@
 // T-3-01 — ข้อมูลจำลอง (NFR-01) สำหรับ Operation 1 (getNcdDiagnoses)/Operation 2 (getLabResults)
-// ชั่วคราว: เขียนจาก Client ตรง (addDoc) เหมือน patients.ts/hba1cSummary.ts เพราะยังไม่อยู่แพ็กเกจ Blaze
+// เขียนผ่าน REST API (POST /api/admin/seed/history — Admin เท่านั้น, server ข้ามผู้ป่วยที่มีประวัติอยู่แล้ว)
 // ข้อมูลทั้งหมดเป็นข้อมูลสมมติ (nameสมมติ/HN สมมติ/ค่าผลตรวจสมมติ) ไม่ใช่ผู้ป่วยจริง
 
-import {addDoc, collection, getDocs, query, Timestamp, where} from "firebase/firestore";
-
-import {db} from "../firebase";
 import {MOCK_DATA_SOURCE} from "../patients/patients";
 
-/** เอกสารดิบก่อนแปลงเป็น Firestore Timestamp — ใช้ทดสอบ generator แบบ pure ได้โดยไม่แตะ Firestore */
+/** เอกสารดิบก่อนส่งให้ API — ใช้ทดสอบ generator แบบ pure ได้โดยไม่แตะเครือข่าย */
 export interface MockDiagnosisDoc {
   patientId: string;
   icd10Code: string;
@@ -62,7 +59,7 @@ function addDays(base: Date, days: number): Date {
 }
 
 /**
- * Generator ล้วน (ไม่แตะ Firestore) — deterministic ต่อ patientId/index ของผู้ป่วยในรายการ (seededIndex)
+ * Generator ล้วน (ไม่แตะเครือข่าย) — deterministic ต่อ patientId/index ของผู้ป่วยในรายการ (seededIndex)
  * เพื่อให้ผลลัพธ์เดิมทุกครั้งที่รันด้วย input เดียวกัน (ไม่ใช้ Math.random)
  */
 export function buildMockHistory(
@@ -119,38 +116,4 @@ export function buildMockHistory(
   });
 
   return {diagnoses, labResults};
-}
-
-/**
- * เพิ่มประวัติวินิจฉัย/ผลตรวจ lab จำลองให้ผู้ป่วยจำลองทุกรายที่ยังไม่มีข้อมูล (idempotent ต่อผู้ป่วย —
- * ตรวจจากการมี ncdDiagnoses อย่างน้อย 1 รายการ) คืนจำนวนเอกสารที่เพิ่มจริง
- */
-export async function seedMockHistory(): Promise<{diagnoses: number; labResults: number}> {
-  const {listPatients} = await import("../patients/patients");
-  const patients = await listPatients();
-
-  const patientsNeedingSeed: {id: string; hn: string}[] = [];
-  for (const patient of patients) {
-    const existing = await getDocs(
-      query(collection(db, "ncdDiagnoses"), where("patientId", "==", patient.patientId)),
-    );
-    if (existing.empty) patientsNeedingSeed.push({id: patient.patientId, hn: patient.hn});
-  }
-
-  const {diagnoses, labResults} = buildMockHistory(patientsNeedingSeed, new Date());
-
-  for (const doc of diagnoses) {
-    await addDoc(collection(db, "ncdDiagnoses"), {
-      ...doc,
-      diagnosedAt: Timestamp.fromDate(doc.diagnosedAt),
-    });
-  }
-  for (const doc of labResults) {
-    await addDoc(collection(db, "labResults"), {
-      ...doc,
-      testedAt: Timestamp.fromDate(doc.testedAt),
-    });
-  }
-
-  return {diagnoses: diagnoses.length, labResults: labResults.length};
 }
