@@ -1,6 +1,10 @@
 import {FirebaseError} from "firebase/app";
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, vi} from "vitest";
 
+// api.ts นำเข้า firebase.ts ซึ่งเริ่มต้น Firebase จริง — ทดสอบเฉพาะการแปลง error จึง mock ไว้
+vi.mock("../firebase", () => ({auth: {}}));
+
+import {ApiError} from "../api";
 import {HistoryError, normalizeHistoryError} from "./historyErrors";
 
 describe("normalizeHistoryError", () => {
@@ -21,6 +25,16 @@ describe("normalizeHistoryError", () => {
   it("แปลง FirebaseError code ที่ไม่รู้จักเป็น internal", () => {
     const error = new FirebaseError("functions/unavailable", "boom");
     expect(normalizeHistoryError(error).code).toBe("internal");
+  });
+
+  it.each([
+    ["not-found", "not-found"],
+    ["invalid-argument", "invalid-argument"],
+    ["permission-denied", "permission-denied"],
+    ["internal", "internal"],
+    ["network", "internal"],
+  ] as const)("แปลง ApiError code %s (จาก REST API) เป็น %s", (code, expected) => {
+    expect(normalizeHistoryError(new ApiError(400, code)).code).toBe(expected);
   });
 
   it("แปลง error ชนิดอื่นที่ไม่ใช่ FirebaseError/HistoryError เป็น internal", () => {

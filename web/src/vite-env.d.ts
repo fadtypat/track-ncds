@@ -9,5 +9,4 @@ interface ImportMetaEnv {
   readonly VITE_RECAPTCHA_SITE_KEY?: string;
   readonly VITE_OPENROUTER_API_KEY?: string;
   readonly VITE_OPENROUTER_MODEL?: string;
-  readonly VITE_USE_HISTORY_CALLABLE?: string;
 }

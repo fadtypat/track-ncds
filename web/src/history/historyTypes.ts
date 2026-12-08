@@ -1,5 +1,5 @@
 // Contract ของ Operation 1 (getNcdDiagnoses) และ Operation 2 (getLabResults) — api-spec.md
-// ต้องตรงกับ functions/src/patients/historyTypes.ts (ชื่อ field ตาม db-spec.md "Field mapping")
+// ต้องตรงกับ server/src/historyTypes.ts (ชื่อ field ตาม db-spec.md "Field mapping")
 
 import {MOCK_DATA_SOURCE} from "../patients/patients";
 

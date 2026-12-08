@@ -1,11 +1,6 @@
 import {initializeApp} from "firebase/app";
 import {initializeAppCheck, ReCaptchaV3Provider} from "firebase/app-check";
 import {connectAuthEmulator, getAuth, browserSessionPersistence, setPersistence} from "firebase/auth";
-import {connectFirestoreEmulator, getFirestore} from "firebase/firestore";
-import {connectFunctionsEmulator, getFunctions} from "firebase/functions";
-
-// ต้องตรงกับ setGlobalOptions({region}) ใน functions/src/index.ts
-const FUNCTIONS_REGION = "asia-southeast1";
 
 export const app = initializeApp({
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -30,11 +25,8 @@ auth.languageCode = "th";
 // เครื่องในหน่วยบริการมักใช้ร่วมกัน — ปิดแท็บแล้วต้องเข้าสู่ระบบใหม่
 void setPersistence(auth, browserSessionPersistence);
 
-export const db = getFirestore(app);
-export const functions = getFunctions(app, FUNCTIONS_REGION);
-
+// ข้อมูลแอปอยู่ใน MySQL ผ่าน REST API (web/src/api.ts → server/) ไม่ใช้ Firestore/Cloud Functions แล้ว
+// เหลือ Firebase ไว้สำหรับ Authentication, App Check และ AI Logic เท่านั้น
 if (import.meta.env.VITE_USE_EMULATORS === "true") {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", {disableWarnings: true});
-  connectFirestoreEmulator(db, "127.0.0.1", 8080);
-  connectFunctionsEmulator(functions, "127.0.0.1", 5001);
 }
